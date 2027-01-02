@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -42,6 +43,19 @@ func TestLinterCommand(t *testing.T) {
 	want, err := templates.CurrentEmbeddedInventory(version.Get().Version)
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+}
+
+func TestLinterInventoryWriteError(t *testing.T) {
+	reader, writer := io.Pipe()
+	require.NoError(t, reader.Close())
+	t.Cleanup(func() { _ = writer.Close() })
+	cmd := lint.NewLinterCmd()
+	cmd.SetOut(writer)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--version"})
+	err := cmd.Execute()
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.ErrorContains(t, err, "write embedded linter inventory:")
 }
 
 func TestInventoryWithoutConfiguration(t *testing.T) {

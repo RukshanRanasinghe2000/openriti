@@ -5,6 +5,7 @@ package lint
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -29,7 +30,10 @@ func NewLinterCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(cmd.OutOrStdout()).Encode(inventory)
+			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(inventory); err != nil {
+				return fmt.Errorf("write embedded linter inventory: %w", err)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&showVersion, "version", false, "Print the binary version and matching embedded YAML and CEL asset inventory as JSON")
