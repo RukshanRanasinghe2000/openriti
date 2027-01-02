@@ -4,12 +4,13 @@
 package pathutil
 
 import (
-	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestWindowsURIConversions(t *testing.T) {
@@ -19,6 +20,9 @@ func TestWindowsURIConversions(t *testing.T) {
 		{`C:/mixed\separators/file.yaml`, "file:///C:/mixed/separators/file.yaml"},
 		{`\\Server\Share\folder\file #%.yaml`, "file://Server/Share/folder/file%20%23%25.yaml"},
 		{`\\Server\Share\`, "file://Server/Share/"},
+		{`\\localhost\Share\a.yaml`, "file://localhost/Share/a.yaml"},
+		{`\\localhost\Share\`, "file://localhost/Share/"},
+		{`\\LOCALHOST\Share\folder\file #%.yaml`, "file://LOCALHOST/Share/folder/file%20%23%25.yaml"},
 	} {
 		got, err := ToFileURI(tt.path)
 		if err != nil || got != tt.uri {
@@ -28,12 +32,20 @@ func TestWindowsURIConversions(t *testing.T) {
 		if err != nil || p != filepath.Clean(tt.path) {
 			t.Errorf("decode %q: %q %v", tt.uri, p, err)
 		}
+		if native := NativePath(got); native != filepath.Clean(tt.path) {
+			t.Errorf("NativePath(%q) = %q, want %q", got, native, filepath.Clean(tt.path))
+		}
 	}
 	p, err := FromFileURI("file:///c%3A/project/file.yaml")
 	if err != nil || p != `c:\project\file.yaml` {
 		t.Fatal(p, err)
 	}
-	for _, u := range []string{"file:///relative/path", "file://server/", "file:///C:/foo%5Cbar", "file://C:/project/file.yaml", "file://./C:/file.yaml", "file://server/../file.yaml"} {
+	for _, u := range []string{
+		"file:///relative/path", "file://server/", "file:///C:/foo%5Cbar", "file://C:/project/file.yaml",
+		"file://./C:/file.yaml", "file://server/../file.yaml", "file://localhost/", "file://localhost//a.yaml",
+		"file://localhost/./a.yaml", "file://localhost/../a.yaml", "file://localhost/C:",
+		"file://localhost/C:relative/file.yaml", "file://localhost/Share/foo%5Cbar",
+	} {
 		if _, err := FromFileURI(u); err == nil {
 			t.Errorf("accepted %s", u)
 		}
@@ -45,6 +57,23 @@ func TestWindowsURIConversions(t *testing.T) {
 		t.Fatal("different shares contained")
 	}
 }
+
+func TestWindowsLocalhostDriveAliases(t *testing.T) {
+	for _, tt := range []struct{ uri, path string }{
+		{"file://localhost/C:/project/file.yaml", `C:\project\file.yaml`},
+		{"file://LOCALHOST/c%3A/project/file.yaml", `c:\project\file.yaml`},
+		{"file://localhost/C:/", `C:\`},
+	} {
+		path, err := FromFileURI(tt.uri)
+		if err != nil || path != tt.path {
+			t.Errorf("decode %q: %q %v, want %q", tt.uri, path, err, tt.path)
+		}
+		if native := NativePath(tt.uri); native != tt.path {
+			t.Errorf("NativePath(%q) = %q, want %q", tt.uri, native, tt.path)
+		}
+	}
+}
+
 func TestWindowsCasePolicy(t *testing.T) {
 	root := t.TempDir()
 	p := filepath.Join(root, "MixedCase.yaml")

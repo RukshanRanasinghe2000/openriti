@@ -31,7 +31,10 @@ func decodeNative(host, path string) (string, error) {
 	if strings.Contains(path, `\`) {
 		return "", fmt.Errorf("backslashes are not URI path separators")
 	}
-	if host != "" && !strings.EqualFold(host, "localhost") {
+	// Only drive-prefixed localhost paths are local aliases; other paths are UNC shares.
+	localhostDrive := strings.EqualFold(host, "localhost") && len(path) >= 3 &&
+		path[0] == '/' && isDrive(path[1]) && path[2] == ':'
+	if host != "" && !localhostDrive {
 		if strings.ContainsAny(host, `\/`) || host == "." || host == ".." || path == "/" {
 			return "", fmt.Errorf("invalid UNC file URI")
 		}
